@@ -1,0 +1,119 @@
+{
+  "generated_at": "2026-12-30 22:22:02",
+  "akshare_version": "1.21.2",
+  "indices": [
+    {
+      "code": "000985",
+      "tx_symbol": "sh000985",
+      "name": "中证全指",
+      "style": "全市场基准",
+      "val_type": "all_a_ttm",
+      "launch_date": "2011-08-02"
+    },
+    {
+      "code": "000300",
+      "tx_symbol": "sh000300",
+      "name": "沪深300",
+      "style": "大盘核心",
+      "val_type": "hs300_ebs",
+      "launch_date": "2005-04-08"
+    },
+    {
+      "code": "000905",
+      "tx_symbol": "sh000905",
+      "name": "中证500",
+      "style": "中盘均衡",
+      "val_type": "lg_index_zz500",
+      "launch_date": "2007-01-15"
+    },
+    {
+      "code": "000852",
+      "tx_symbol": "sh000852",
+      "name": "中证1000",
+      "style": "小盘成长",
+      "val_type": "lg_index_zz1000",
+      "launch_date": "2014-10-17"
+    },
+    {
+      "code": "399006",
+      "tx_symbol": "sz399006",
+      "name": "创业板指",
+      "style": "大盘成长",
+      "val_type": "lg_market_cyb",
+      "launch_date": "2010-06-01"
+    },
+    {
+      "code": "000688",
+      "tx_symbol": "sh000688",
+      "name": "科创50",
+      "style": "硬科技",
+      "val_type": "lg_market_kcb",
+      "launch_date": "2020-07-23"
+    },
+    {
+      "code": "000922",
+      "tx_symbol": "sh000922",
+      "name": "中证红利",
+      "style": "红利价值",
+      "val_type": "lg_index_dividend",
+      "launch_date": "2008-05-26"
+    }
+  ],
+  "sw_industry_files": [
+    "801010.csv",
+    "801030.csv",
+    "801040.csv",
+    "801050.csv",
+    "801080.csv",
+    "801110.csv",
+    "801120.csv",
+    "801130.csv",
+    "801140.csv",
+    "801150.csv",
+    "801160.csv",
+    "801170.csv",
+    "801180.csv",
+    "801200.csv",
+    "801210.csv",
+    "801230.csv",
+    "801710.csv",
+    "801720.csv",
+    "801730.csv",
+    "801740.csv",
+    "801750.csv",
+    "801760.csv",
+    "801770.csv",
+    "801780.csv",
+    "801790.csv",
+    "801880.csv",
+    "801890.csv",
+    "801950.csv",
+    "801960.csv",
+    "801970.csv",
+    "801980.csv"
+  ],
+  "market_files": [
+    "below_net_all.csv",
+    "below_net_hs300.csv",
+    "bond_yield.csv",
+    "congestion.csv",
+    "ebs_hs300.csv",
+    "gxl_cyb.csv",
+    "gxl_sh.csv",
+    "margin_account.csv"
+  ],
+  "valuation_files": [
+    "all_a_pb.csv",
+    "all_a_pe.csv",
+    "pb_hs300.csv",
+    "pb_sh_div.csv",
+    "pb_zz1000.csv",
+    "pb_zz500.csv",
+    "pe_cyb.csv",
+    "pe_hs300.csv",
+    "pe_kcb.csv",
+    "pe_sh_div.csv",
+    "pe_zz1000.csv",
+    "pe_zz500.csv"
+  ]
+}
