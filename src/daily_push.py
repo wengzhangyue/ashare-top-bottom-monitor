@@ -27,6 +27,7 @@ import json
 import mimetypes
 import os
 import smtplib
+import subprocess
 import sys
 import time
 import urllib.request
@@ -87,6 +88,8 @@ def load_env(path: Path = ENV_FILE) -> Dict[str, str]:
         "EMAIL_TO",
         "EMAIL_FROM_NAME",
         "PUSH_ALWAYS_DAILY",
+        "PAGES_URL",
+        "AUTO_GIT_PUSH_DATA",
     ):
         if os.environ.get(k):
             env[k] = os.environ[k]
@@ -210,6 +213,7 @@ def build_feishu_card(
     subject: str,
     header_color: str,
     image_keys: List[Tuple[str, str]],
+    pages_url: str = "https://wengzhangyue.github.io/ashare-top-bottom-monitor/",
 ) -> Dict:
     m = payload["market"]
     act = payload["action_summary"]
@@ -249,6 +253,30 @@ def build_feishu_card(
                 "alt": {"tag": "plain_text", "content": title},
                 "mode": "fit_horizontal",
                 "preview": True,
+            }
+        )
+
+    if pages_url:
+        actions_url = pages_url.rstrip("/")
+        repo_actions = "https://github.com/wengzhangyue/ashare-top-bottom-monitor/actions"
+        elements.append({"tag": "hr"})
+        elements.append(
+            {
+                "tag": "action",
+                "actions": [
+                    {
+                        "tag": "button",
+                        "text": {"tag": "plain_text", "content": "🔗 打开在线交互看板（实时缩放/切换7大指数）"},
+                        "type": "primary",
+                        "url": pages_url,
+                    },
+                    {
+                        "tag": "button",
+                        "text": {"tag": "plain_text", "content": "⚡ Actions 自动更新记录"},
+                        "type": "default",
+                        "url": repo_actions,
+                    },
+                ],
             }
         )
 
@@ -308,7 +336,13 @@ def send_feishu(env: Dict[str, str], card_payload: Dict) -> bool:
     return True
 
 
-def build_email_html(payload: Dict, changes: List[str], subject: str, has_overview: bool) -> str:
+def build_email_html(
+    payload: Dict,
+    changes: List[str],
+    subject: str,
+    has_overview: bool,
+    pages_url: str = "https://wengzhangyue.github.io/ashare-top-bottom-monitor/",
+) -> str:
     m = payload["market"]
     act = payload["action_summary"]
 
@@ -370,6 +404,9 @@ def build_email_html(payload: Dict, changes: List[str], subject: str, has_overvi
     <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;margin-bottom:18px;">
       <div style="font-weight:700;margin-bottom:6px;color:#0f172a;">今日操作与结构监控结论</div>
       <ul style="margin:0;padding-left:18px;font-size:13.5px;color:#334155;">{notes_li}</ul>
+      <div style="margin-top:12px;">
+        <a href="{pages_url}" target="_blank" style="display:inline-block;padding:8px 16px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:6px;font-size:13px;font-weight:700;">🔗 打开在线交互看板（GitHub Pages）</a>
+      </div>
     </div>
 
     <h3 style="margin:0 0 10px;color:#0f172a;">一、七大指数实时状态与确认进度</h3>
@@ -462,6 +499,74 @@ def send_email_smtp(
     return True
 
 
+def sync_data_to_github(trade_date: str) -> bool:
+    """
+    Commit and push refreshed data/ CSVs to origin/main so GitHub Pages updates immediately
+    using mainland-China AKShare data (dual insurance alongside cloud GitHub Actions cron).
+    Strictly stages data/ only; never touches .env or code files.
+    """
+    try:
+        # Check if data/ has any unstaged/untracked changes
+        st = subprocess.run(
+            ["git", "status", "--porcelain", "data/"],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if st.returncode != 0 or not st.stdout.strip():
+            log("INFO Git sync: no new changes in data/ to push.")
+            return False
+
+        subprocess.run(["git", "add", "data/"], cwd=str(ROOT), check=True, timeout=15)
+        diff_chk = subprocess.run(
+            ["git", "diff", "--cached", "--quiet", "--", "data/"],
+            cwd=str(ROOT),
+            timeout=15,
+        )
+        if diff_chk.returncode == 0:
+            log("INFO Git sync: data/ staged diff is empty.")
+            return False
+
+        subprocess.run(
+            ["git", "commit", "-m", f"data: local daily refresh {trade_date}", "--", "data/"],
+            cwd=str(ROOT),
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        git_env = dict(os.environ)
+        git_env["GIT_TERMINAL_PROMPT"] = "0"
+        git_env["GCM_INTERACTIVE"] = "never"
+
+        # Rebase cleanly onto origin/main in case cloud Actions committed earlier
+        subprocess.run(
+            ["git", "pull", "--rebase", "--autostash", "origin", "main"],
+            cwd=str(ROOT),
+            env=git_env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        push = subprocess.run(
+            ["git", "push", "origin", "main"],
+            cwd=str(ROOT),
+            env=git_env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if push.returncode == 0:
+            log(f"OK   Synced refreshed data/ ({trade_date}) to GitHub -> Pages auto-deploy triggered.")
+            return True
+        log(f"WARN Git push failed (Pages cloud cron will still run as backup): {push.stderr.strip()[:200]}")
+        return False
+    except Exception as exc:
+        log(f"WARN Git sync skipped: {exc}")
+        return False
+
+
 def run_daily_push(
     refresh: bool = True,
     force: bool = False,
@@ -507,13 +612,25 @@ def run_daily_push(
         log(f"SKIP: PUSH_ALWAYS_DAILY=false and no index state transition on {trade_date}.")
         return 0
 
+    pages_url = env.get("PAGES_URL", "").strip() or "https://wengzhangyue.github.io/ashare-top-bottom-monitor/"
+    auto_git_push = env.get("AUTO_GIT_PUSH_DATA", "true").lower() in ("1", "true", "yes")
+    if refresh and not fast and not dry_run and auto_git_push:
+        log("Step 2.5/4: Syncing refreshed data/ to GitHub for Pages auto-update...")
+        sync_data_to_github(trade_date)
+
     log(f"Step 3/4: Capturing high-DPI PNG snapshots for {trade_date}...")
     snapshots = capture_daily_snapshots(trade_date)
     for k, p in snapshots.items():
         log(f"  snapshot[{k}] -> {p} ({p.stat().st_size:,} bytes)")
 
     subject, color = build_subject_and_header(payload, changes)
-    email_html = build_email_html(payload, changes, subject, has_overview=("overview" in snapshots))
+    email_html = build_email_html(
+        payload,
+        changes,
+        subject,
+        has_overview=("overview" in snapshots),
+        pages_url=pages_url,
+    )
 
     # Optional Feishu image upload (graceful fallback if upload fails)
     feishu_img_keys: List[Tuple[str, str]] = []
@@ -527,7 +644,14 @@ def run_daily_push(
                 except Exception as exc:
                     log(f"WARN Feishu image upload exception ({k}): {exc}")
 
-    feishu_card = build_feishu_card(payload, changes, subject, color, feishu_img_keys)
+    feishu_card = build_feishu_card(
+        payload,
+        changes,
+        subject,
+        color,
+        feishu_img_keys,
+        pages_url=pages_url,
+    )
 
     if dry_run:
         preview_email = OUT_DIR / "snapshots" / f"{trade_date}_email_preview.html"
