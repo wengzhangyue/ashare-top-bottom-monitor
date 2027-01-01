@@ -52,7 +52,7 @@ jobs:
           fi
 
       - name: Persist refreshed market data back to repository (scheduled / manual)
-        if: github.event_name == 'schedule' || inputs.refresh_data == 'true'
+        if: github.event_name == 'schedule' || inputs.refresh_data
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
